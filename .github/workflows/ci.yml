@@ -1,0 +1,28 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  # Hosted runners are full VMs, so the module can really be loaded and tested.
+  build-and-test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang libbpf-dev sparse \
+            linux-headers-$(uname -r) linux-tools-$(uname -r) linux-tools-common
+      - run: make all
+      - run: make check
+      - run: make load
+      - run: make test
+      - name: Benchmark under the eBPF profiler (smoke test)
+        run: sudo ./build/ringprof -- ./build/ringdev_bench --trials 1 --ms 20
+      - name: Kernel log must be clean
+        run: |
+          sudo dmesg | tail -50
+          ! sudo dmesg | grep -E 'BUG:|WARNING: CPU|Oops|Call Trace'
+      - run: make unload
